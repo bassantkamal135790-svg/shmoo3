@@ -1,0 +1,314 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Candle Glow | النسخة الشاملة</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Tajawal:wght@300;500;700&display=swap');
+        body { font-family: 'Tajawal', sans-serif; background-color: #fdfdfd; }
+        .product-card { background: white; border-radius: 1.5rem; transition: 0.3s; border: 1px solid #f0f0f0; overflow: hidden; position: relative; }
+        .product-card.out-of-stock { opacity: 0.6; filter: grayscale(0.8); }
+        .out-badge { position: absolute; top: 10px; right: 10px; background: #ef4444; color: white; padding: 4px 10px; border-radius: 20px; font-size: 10px; font-weight: bold; z-index: 10; }
+        .admin-view { display: none; background: #fff; border: 2px solid #0ea5e9; padding: 20px; border-radius: 20px; margin: 20px; }
+        .cart-sidebar { position: fixed; top: 0; right: 0; width: 100%; max-width: 400px; background: white; height: 100%; z-index: 1001; transform: translateX(100%); transition: 0.3s; box-shadow: -5px 0 15px rgba(0,0,0,0.1); overflow-y: auto; }
+        .cart-sidebar.active { transform: translateX(0); }
+        .modal { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.6); z-index: 1000; align-items: center; justify-content: center; backdrop-filter: blur(5px); }
+        .modal.active { display: flex; }
+    </style>
+</head>
+<body>
+
+    <!-- الهيدر -->
+    <nav class="bg-white shadow-sm p-4 sticky top-0 z-50 flex justify-between items-center px-6">
+        <h1 class="text-2xl font-bold text-sky-500 italic">CANDLE GLOW</h1>
+        <div class="flex gap-4">
+            <button onclick="toggleAdmin()" class="text-gray-400 text-sm"><i class="fa-solid fa-lock"></i></button>
+            <button onclick="toggleCart()" class="relative">
+                <i class="fa-solid fa-cart-shopping text-xl text-gray-700"></i>
+                <span id="cart-count" class="absolute -top-2 -right-2 bg-sky-500 text-white text-[10px] w-5 h-5 rounded-full flex items-center justify-center">0</span>
+            </button>
+        </div>
+    </nav>
+
+    <!-- لوحة التحكم -->
+    <div id="admin-panel" class="admin-view shadow-2xl">
+        <h2 class="text-xl font-bold text-sky-700 mb-4 text-center border-b pb-2">لوحة التحكم الملكية 👑</h2>
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-8">
+            <div class="bg-sky-50 p-4 rounded-xl space-y-3">
+                <h3 id="form-title" class="font-bold">إضافة شمعة</h3>
+                <input type="hidden" id="edit-id">
+                <input type="text" id="p-name" placeholder="اسم الشمعة" class="w-full p-2 rounded-lg">
+                <input type="number" id="p-price" placeholder="السعر" class="w-full p-2 rounded-lg">
+                <textarea id="p-desc" placeholder="وصف الرائحة" class="w-full p-2 rounded-lg"></textarea>
+                <input type="file" id="p-image" class="text-xs">
+                <button onclick="saveProduct()" class="w-full bg-sky-500 text-white py-2 rounded-lg font-bold">حفظ الشمعة</button>
+                <button onclick="resetForm()" class="w-full text-gray-500 text-xs">إلغاء التعديل</button>
+            </div>
+            <div>
+                <h3 class="font-bold mb-2">إدارة المنتجات والطلبات</h3>
+                <div class="flex gap-2 mb-4">
+                    <button onclick="switchTab('prods')" class="bg-sky-100 px-3 py-1 rounded-full text-[10px]">المنتجات</button>
+                    <button onclick="switchTab('ords')" class="bg-gray-100 px-3 py-1 rounded-full text-[10px]">الطلبات (<span id="order-num">0</span>)</button>
+                </div>
+                <div id="admin-items" class="space-y-2 max-h-60 overflow-y-auto"></div>
+                <div id="admin-orders" class="hidden space-y-2 max-h-60 overflow-y-auto"></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- المتجر -->
+    <div class="container mx-auto p-6">
+        <div id="store-grid" class="grid grid-cols-2 md:grid-cols-4 gap-6"></div>
+    </div>
+
+    <!-- تفاصيل المنتج والآراء -->
+    <div id="prod-modal" class="modal" onclick="if(event.target==this) closeModal()">
+        <div class="bg-white w-full max-w-lg rounded-[2rem] overflow-hidden m-4 relative flex flex-col max-h-[90vh]">
+            <img id="modal-img" class="w-full h-56 object-cover">
+            <div class="p-6 overflow-y-auto">
+                <h2 id="modal-title" class="text-2xl font-bold"></h2>
+                <p id="modal-price" class="text-sky-500 font-bold text-xl mb-2"></p>
+                <p id="modal-desc" class="text-gray-500 text-sm mb-4"></p>
+                
+                <div class="border-t pt-4">
+                    <h4 class="font-bold text-xs mb-2">آراء المحبين ✨</h4>
+                    <div id="modal-reviews" class="space-y-2 mb-3 text-[10px] max-h-24 overflow-y-auto"></div>
+                    <div class="flex gap-2 bg-gray-100 p-2 rounded-xl">
+                        <input type="text" id="rev-text" placeholder="اكتبي رأيك هنا..." class="flex-grow p-2 rounded-lg text-xs">
+                        <button onclick="addReview()" class="bg-sky-500 text-white px-4 rounded-lg"><i class="fa-solid fa-paper-plane"></i></button>
+                    </div>
+                </div>
+                <div id="modal-action">
+                    <button onclick="addToCartFromModal()" class="w-full bg-black text-white py-4 rounded-2xl font-bold mt-4">أضيفي للسلة</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- السلة والدفع -->
+    <div id="cart-sidebar" class="cart-sidebar p-6">
+        <div class="flex justify-between items-center border-b pb-4 mb-4">
+            <h3 class="text-xl font-bold">سلتك الجميلة 🛍️</h3>
+            <button onclick="toggleCart()"><i class="fa-solid fa-xmark"></i></button>
+        </div>
+        <div id="cart-items" class="space-y-3 mb-6"></div>
+        <div class="space-y-3">
+            <p class="text-[10px] text-gray-400 italic font-bold">🚚 التوصيل خلال أسبوع من تأكيد الدفع.</p>
+            <input type="text" id="c-name" placeholder="الاسم الكامل" class="w-full p-3 bg-gray-50 rounded-xl border-none">
+            <input type="text" id="c-phone" placeholder="رقم الموبايل" class="w-full p-3 bg-gray-50 rounded-xl border-none">
+            <textarea id="c-addr" placeholder="العنوان بالتفصيل" class="w-full p-3 bg-gray-50 rounded-xl border-none h-16"></textarea>
+            <select id="c-pay" onchange="toggleReceiptInput()" class="w-full p-3 bg-sky-50 rounded-xl border-none font-bold">
+                <option value="كاش">كاش عند الاستلام</option>
+                <option value="فودافون كاش">فودافون كاش (01069244930)</option>
+                <option value="انستا باي">انستا باي (basantkamal8@instapay)</option>
+            </select>
+            <div id="receipt-box" class="hidden p-3 border-2 border-dashed border-sky-200 rounded-xl text-center">
+                <p class="text-[10px] text-red-500 mb-1">ارفعي سكرين شوت التحويل:</p>
+                <input type="file" id="receipt-file" accept="image/*" class="text-[10px]">
+            </div>
+
+            <!-- الحسابات المالية المحدثة -->
+            <div class="bg-gray-100 p-4 rounded-xl space-y-2">
+                <div class="flex justify-between text-xs text-gray-600">
+                    <span>ثمن المنتجات:</span>
+                    <span><span id="subtotal-price">0</span> ج.م</span>
+                </div>
+                <div class="flex justify-between text-xs text-gray-600">
+                    <span>مصاريف التوصيل:</span>
+                    <span id="shipping-fee">0 ج.م</span>
+                </div>
+                <div class="flex justify-between font-bold border-t pt-2">
+                    <span>الإجمالي النهائي:</span>
+                    <span><span id="total-price">0</span> ج.م</span>
+                </div>
+            </div>
+
+            <button onclick="confirmPurchase()" class="w-full bg-sky-500 text-white py-4 rounded-2xl font-bold">تأكيد الطلب الآن</button>
+        </div>
+    </div>
+
+    <script>
+        let products = JSON.parse(localStorage.getItem('glow_v5_prods')) || [];
+        let orders = JSON.parse(localStorage.getItem('glow_v5_orders')) || [];
+        let cart = [];
+        let activeProdId = null;
+        let tempImg = "";
+        let receiptImg = "";
+
+        // التعامل مع الصور
+        document.getElementById('p-image').onchange = e => {
+            const reader = new FileReader();
+            reader.onload = res => tempImg = res.target.result;
+            reader.readAsDataURL(e.target.files[0]);
+        };
+        document.getElementById('receipt-file').onchange = e => {
+            const reader = new FileReader();
+            reader.onload = res => receiptImg = res.target.result;
+            reader.readAsDataURL(e.target.files[0]);
+        };
+
+        function saveProduct() {
+            const name = document.getElementById('p-name').value;
+            const price = document.getElementById('p-price').value;
+            const desc = document.getElementById('p-desc').value;
+            const editId = document.getElementById('edit-id').value;
+
+            if(!name || !price) return alert("الاسم والسعر مطلوبين");
+
+            if(editId) {
+                const index = products.findIndex(p => p.id == editId);
+                products[index] = { ...products[index], name, price, desc, img: tempImg || products[index].img };
+            } else {
+                products.unshift({ id: Date.now(), name, price, desc, img: tempImg || "https://via.placeholder.com/150", inStock: true, reviews: [] });
+            }
+            resetForm();
+            saveAndRender();
+        }
+
+        function renderStore() {
+            document.getElementById('store-grid').innerHTML = products.map(p => `
+                <div class="product-card p-4 flex flex-col items-center ${!p.inStock ? 'out-of-stock' : ''}" onclick="openProduct(${p.id})">
+                    ${!p.inStock ? '<span class="out-badge">خلصت</span>' : ''}
+                    <img src="${p.img}" class="w-full h-40 object-cover rounded-xl mb-3 cursor-pointer">
+                    <h3 class="font-bold text-sm text-center">${p.name}</h3>
+                    <p class="text-sky-500 font-bold mb-2">${p.price} ج.م</p>
+                    ${p.inStock ? `<button onclick="event.stopPropagation(); addToCart(${p.id})" class="bg-black text-white px-4 py-2 rounded-full text-[10px]">أضف للسلة</button>` : '<span class="text-red-400 text-xs font-bold">غير متوفر</span>'}
+                </div>
+            `).join('');
+
+            document.getElementById('admin-items').innerHTML = products.map((p, idx) => `
+                <div class="bg-gray-50 p-2 rounded-lg text-[10px] flex justify-between items-center">
+                    <span>${p.name}</span>
+                    <div class="flex gap-2">
+                        <button onclick="toggleStock(${idx})" class="${p.inStock ? 'text-green-500' : 'text-red-500'} font-bold">توفير</button>
+                        <button onclick="loadEdit(${idx})" class="text-blue-500">تعديل</button>
+                        <button onclick="products.splice(${idx},1);saveAndRender()" class="text-red-400">حذف</button>
+                    </div>
+                </div>
+            `).join('');
+        }
+
+        function openProduct(id) {
+            const p = products.find(x => x.id == id);
+            activeProdId = id;
+            document.getElementById('modal-img').src = p.img;
+            document.getElementById('modal-title').innerText = p.name;
+            document.getElementById('modal-price').innerText = p.price + " ج.م";
+            document.getElementById('modal-desc').innerText = p.desc || "لا يوجد وصف حالياً.";
+            document.getElementById('modal-action').style.display = p.inStock ? 'block' : 'none';
+            renderReviews(p.reviews);
+            document.getElementById('prod-modal').classList.add('active');
+        }
+
+        function addReview() {
+            const txt = document.getElementById('rev-text').value;
+            if(!txt) return;
+            const p = products.find(x => x.id == activeProdId);
+            p.reviews.push(txt);
+            document.getElementById('rev-text').value = "";
+            renderReviews(p.reviews);
+            saveAndRender();
+        }
+
+        function renderReviews(revs) {
+            document.getElementById('modal-reviews').innerHTML = revs.length ? revs.map(r => `<div class="bg-gray-50 p-2 rounded">💬 ${r}</div>`).join('') : '<p class="text-gray-400">كن أول من يكتب رأيه!</p>';
+        }
+
+        function addToCart(id) {
+            const p = products.find(x => x.id == id);
+            cart.push(p);
+            updateCartUI();
+            toggleCart();
+        }
+
+        function addToCartFromModal() { addToCart(activeProdId); closeModal(); }
+
+        // وظيفة تحديث السلة مع حساب الشحن الجديد
+        function updateCartUI() {
+            document.getElementById('cart-count').innerText = cart.length;
+            document.getElementById('cart-items').innerHTML = cart.map((item, idx) => `
+                <div class="flex justify-between bg-gray-50 p-2 rounded-lg text-xs">
+                    <b>${item.name}</b>
+                    <button onclick="cart.splice(${idx},1);updateCartUI()" class="text-red-400">×</button>
+                </div>
+            `).join('');
+
+            // حساب المبالغ
+            const subtotal = cart.reduce((s, i) => s + Number(i.price), 0);
+            let shipping = 0;
+
+            if (subtotal > 0) {
+                shipping = (subtotal >= 800) ? 0 : 25; // 0 لو أكتر من 800، غير كدة 25
+            }
+
+            const total = subtotal + shipping;
+
+            // عرض الأرقام في السلة
+            document.getElementById('subtotal-price').innerText = subtotal;
+            document.getElementById('shipping-fee').innerText = (shipping === 0 && subtotal > 0) ? "مجاني ✨" : shipping + " ج.م";
+            document.getElementById('total-price').innerText = total;
+        }
+
+        function confirmPurchase() {
+            const pay = document.getElementById('c-pay').value;
+            if(cart.length === 0 || !document.getElementById('c-name').value) return alert("البيانات ناقصة");
+            if(pay !== 'كاش' && !receiptImg) return alert("ارفعي صورة الإيصال أولاً");
+
+            orders.unshift({ 
+                customer: document.getElementById('c-name').value, 
+                phone: document.getElementById('c-phone').value, 
+                addr: document.getElementById('c-addr').value, 
+                items: cart.map(i=>i.name).join(', '), 
+                total: document.getElementById('total-price').innerText, 
+                pay, 
+                receipt: receiptImg 
+            });
+            localStorage.setItem('glow_v5_orders', JSON.stringify(orders));
+            alert("تم استلام طلبك! سيصلك خلال أسبوع ✨");
+            cart = []; receiptImg = ""; updateCartUI(); toggleCart(); renderOrders();
+        }
+
+        function renderOrders() {
+            document.getElementById('order-num').innerText = orders.length;
+            document.getElementById('admin-orders').innerHTML = orders.map((o, idx) => `
+                <div class="bg-white p-2 rounded-xl border text-[10px]">
+                    <p><b>العميل:</b> ${o.customer} (${o.phone})</p>
+                    <p><b>الدفع:</b> ${o.pay}</p>
+                    <p><b>المبلغ:</b> ${o.total} ج.م</p>
+                    ${o.receipt ? `<img src="${o.receipt}" class="w-20 h-20 mt-1 cursor-pointer" onclick="window.open(this.src)">` : ''}
+                    <button onclick="orders.splice(${idx},1);localStorage.setItem('glow_v5_orders', JSON.stringify(orders));renderOrders()" class="text-red-400 underline">حذف</button>
+                </div>
+            `).join('');
+        }
+
+        function toggleStock(idx) { products[idx].inStock = !products[idx].inStock; saveAndRender(); }
+        function loadEdit(idx) {
+            const p = products[idx];
+            document.getElementById('edit-id').value = p.id;
+            document.getElementById('p-name').value = p.name;
+            document.getElementById('p-price').value = p.price;
+            document.getElementById('p-desc').value = p.desc || "";
+            document.getElementById('form-title').innerText = "تعديل شمعة";
+        }
+        function resetForm() {
+            document.getElementById('edit-id').value = "";
+            document.getElementById('p-name').value = "";
+            document.getElementById('p-price').value = "";
+            document.getElementById('p-desc').value = "";
+            document.getElementById('form-title').innerText = "إضافة شمعة";
+            tempImg = "";
+        }
+        function saveAndRender() { localStorage.setItem('glow_v5_prods', JSON.stringify(products)); renderStore(); }
+        function toggleAdmin() { const p = document.getElementById('admin-panel'); if(p.style.display !== 'block' && prompt("owner") === "5905") p.style.display = 'block'; else p.style.display = 'none'; renderOrders(); }
+        function toggleCart() { document.getElementById('cart-sidebar').classList.toggle('active'); }
+        function toggleReceiptInput() { document.getElementById('receipt-box').style.display = (document.getElementById('c-pay').value === 'كاش') ? 'none' : 'block'; }
+        function closeModal() { document.getElementById('prod-modal').classList.remove('active'); }
+        function switchTab(t) { document.getElementById('admin-items').classList.toggle('hidden', t!=='prods'); document.getElementById('admin-orders').classList.toggle('hidden', t!=='ords'); }
+
+        renderStore();
+    </script>
+</body>
+</html>
